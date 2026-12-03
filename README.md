@@ -30,7 +30,7 @@ Use two terminals and leave both open.
 | 1: backend | `cd backend` then `.venv\Scripts\python -m uvicorn app.main:app --port 8000` |
 | 2: screen | `cd frontend` then `npm.cmd run dev` |
 
-Open <http://127.0.0.1:5173>. Press `Ctrl+C` in a terminal to stop it.
+Open <http:/>. Press `Ctrl+C` in a terminal to stop it.
 
 Without an API key you can still use **Fill it in myself**.
 
