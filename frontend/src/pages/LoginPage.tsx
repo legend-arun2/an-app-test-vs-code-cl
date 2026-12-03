@@ -9,11 +9,17 @@ const TEXT = {
   signup: { title: 'Sign up.', button: 'Create account', other: 'Have an account? Log in' },
 };
 
-export function LoginPage({ onSubmit }: { onSubmit: (mode: AuthMode, email: string, password: string) => Promise<void> }) {
+interface Props {
+  /** Why the person was sent here, if there is something to explain. */
+  notice?: string;
+  onSubmit: (mode: AuthMode, email: string, password: string) => Promise<void>;
+}
+
+export function LoginPage({ notice, onSubmit }: Props) {
   const [mode, setMode] = useState<AuthMode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [status, setStatus] = useState<Status | null>(null);
+  const [status, setStatus] = useState<Status | null>(notice ? { message: notice, isError: false } : null);
   const [busy, setBusy] = useState(false);
   const [visible, setVisible] = useState(false);
   const text = TEXT[mode];

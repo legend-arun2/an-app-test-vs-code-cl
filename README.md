@@ -30,7 +30,7 @@ Use two terminals and leave both open.
 | 1: backend | `cd backend` then `.venv\Scripts\python -m uvicorn app.main:app --port 8000` |
 | 2: screen | `cd frontend` then `npm.cmd run dev` |
 
-Open <http:/>. Press `Ctrl+C` in a terminal to stop it.
+Open <http://127.0.0.1:5173>. Press `Ctrl+C` in a terminal to stop it.
 
 Without an API key you can still use **Fill it in myself**.
 
@@ -93,6 +93,8 @@ The tests simulate Claude, so they need no key and cost nothing.
 | `backend/app/auth.py` | Sign up, log in, log out |
 | `backend/app/users.py` | Stores accounts and sign-in sessions |
 | `backend/app/database.py` | Connects to SQLite on your computer, or Postgres online |
+| `backend/app/usage.py` | Daily limits on AI analyses |
+| `backend/app/limits.py`, `headers.py` | Refuses oversized requests, and sets browser security headers |
 | `backend/app/security.py` | Password hashing and session tokens |
 | `backend/app/admin.py` | Lists and deletes accounts, for the admin only |
 | `backend/app/site.py` | Serves the built screen when the app is online |
@@ -110,12 +112,13 @@ The tests simulate Claude, so they need no key and cost nothing.
 | `frontend/src/data/examples.ts` | Sample decisions used only by the tests |
 | `frontend/src/data/contact.ts` | Add your email here to show the Contact section |
 | `frontend/src/styles/` | Colors (`theme.css`), basics (`global.css`), pages (`pages.css`), charts and option path (`insights.css`) |
-| `tiebreaker.html` | The earlier single-file version. The new app doesn't use it |
 
 Files ending in `.test.ts` test the file with the matching name.
 
 ## Good to know
 
 - **Your key** stays in `backend/.env`. Don't share that file.
-- **Who can use it.** On your computer the backend accepts only requests addressed to this computer. Online, only invited emails can create an account, but there is no daily usage limit, so give your API key a low spend limit.
-- **Saved decisions** are stored in your browser (the latest 20 for each account, and for visitors). Decisions saved by `tiebreaker.html` don't appear here.
+- **Who can use it.** On your computer the backend accepts only requests addressed to this computer. Online, only invited emails can create an account.
+- **Limits.** Each account gets 10 AI analyses a day and the whole app 30 (the day changes at 00:00 UTC). Attempts that fail after reaching Claude count too. Change the numbers in `backend/app/config.py`, and still give your API key a low spend limit.
+- **Log-in protection.** 5 wrong passwords lock that email for 15 minutes, and 30 log-in tries a minute across all emails pause new log-ins briefly.
+- **Saved decisions** are stored in your browser (the latest 20 for each account, and for visitors).

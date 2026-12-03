@@ -3,10 +3,15 @@
 import hashlib
 import hmac
 import secrets
+import threading
+
+# Each check uses about 16 MB of memory, so only a few run at once.
+_checks = threading.BoundedSemaphore(2)
 
 
 def _scrypt(password: str, salt: bytes) -> bytes:
-    return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1)
+    with _checks:
+        return hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=1)
 
 
 def hash_password(password: str) -> str:

@@ -1,5 +1,6 @@
 """Sign up, log in, log out, and the check that protects AI analysis."""
 
+import threading
 import time
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -10,11 +11,14 @@ from .schemas import Account, Credentials, SignUp
 COOKIE = "tiebreaker_session"
 MAX_FAILURES = 5
 LOCK_SECONDS = 15 * 60
+# Across all emails, to slow down someone trying one password on many accounts.
+MAX_PER_MINUTE = 30
 
 router = APIRouter(prefix="/api/auth")
 
 # Times of recent wrong passwords for each email. Cleared when the backend restarts.
 failures: dict[str, list[float]] = {}
+failures_lock = threading.Lock()
 
 # Checked when an email is unknown, so both mistakes take the same time.
 UNKNOWN_USER_HASH = security.hash_password(security.new_token())
@@ -66,6 +70,20 @@ def start_session(response: Response, user_id: int) -> None:
                         secure=bool(config.ONLINE_HOST))
 
 
+def count_attempt(email: str, now: float) -> None:
+    """Count a try before the password is checked, so tries sent together can't slip past the limit."""
+    with failures_lock:
+        for key, times in list(failures.items()):
+            failures[key] = [t for t in times if now - t < LOCK_SECONDS]
+            if not failures[key]:
+                del failures[key]
+        if len(failures.get(email, [])) >= MAX_FAILURES:
+            raise HTTPException(429, "Too many wrong passwords. Try again in 15 minutes.")
+        if sum(now - t < 60 for times in failures.values() for t in times) >= MAX_PER_MINUTE:
+            raise HTTPException(429, "Too many log-in attempts right now. Try again in a minute.")
+        failures.setdefault(email, []).append(now)
+
+
 @router.post("/signup", status_code=201)
 def sign_up(details: SignUp, response: Response) -> Account:
     if not may_sign_up(details.email):
@@ -79,18 +97,15 @@ def sign_up(details: SignUp, response: Response) -> Account:
 
 @router.post("/login")
 def log_in(details: Credentials, response: Response) -> Account:
-    now = time.time()
-    recent = [t for t in failures.get(details.email, []) if now - t < LOCK_SECONDS]
-    if len(recent) >= MAX_FAILURES:
-        raise HTTPException(429, "Too many wrong passwords. Try again in 15 minutes.")
+    count_attempt(details.email, time.time())
 
     user = users.find_user(details.email)
     correct = security.verify_password(details.password, user[1] if user else UNKNOWN_USER_HASH)
     if not user or not correct:
-        failures[details.email] = [*recent, now]
         raise HTTPException(401, "Wrong email or password.")
 
-    failures.pop(details.email, None)
+    with failures_lock:
+        failures.pop(details.email, None)
     start_session(response, user[0])
     return account(details.email)
 

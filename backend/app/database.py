@@ -24,6 +24,14 @@ TABLES = (
         expires DOUBLE PRECISION NOT NULL
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS analyses (
+        day TEXT NOT NULL,
+        email TEXT NOT NULL,
+        used INTEGER NOT NULL,
+        PRIMARY KEY (day, email)
+    )
+    """,
 )
 SQLITE_ID = "INTEGER PRIMARY KEY"
 POSTGRES_ID = "INTEGER GENERATED ALWAYS AS IDENTITY PRIMARY KEY"

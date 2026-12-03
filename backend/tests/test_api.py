@@ -112,7 +112,7 @@ def test_rejected_key(web):
     error = anthropic.AuthenticationError("no", response=httpx2.Response(401, request=request), body=None)
     use(FakeClient(error=error))
     response = web.post("/api/analyze", json=REQUEST)
-    assert response.status_code == 401
+    assert response.status_code == 503
     assert "rejected" in response.json()["detail"]
 
 

@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react';
 import { analyzeDecision } from './api/analyze';
 import type { Status } from './components/DecisionForm';
 import { NavBar } from './components/NavBar';
+import { Notice, type Note } from './components/Notice';
 import { useAuth } from './hooks/useAuth';
 import { useHistory } from './hooks/useHistory';
-import { useScreen, type Screen } from './hooks/useScreen';
+import { screenFromHash, useScreen, type Screen } from './hooks/useScreen';
 import { blankDecision } from './logic/blank';
 import { findDuplicate } from './logic/validation';
 import { AdminPage } from './pages/AdminPage';
@@ -16,6 +17,13 @@ import { SavedPage } from './pages/SavedPage';
 import type { Decision, FormValues, TabId } from './types';
 
 const EMPTY_FORM: FormValues = { decision: '', options: ['', ''], context: '' };
+const WEIGHING: Status = { message: 'Weighing your options...', isError: false };
+const CONNECTING: Note = {
+  message: 'Connecting to the server. If you were signed in, your account will return in a moment.', isError: false,
+};
+const EXPIRED = 'Your sign-in ran out. Log in again.';
+
+const formFrom = (d: Decision): FormValues => ({ decision: d.decision, context: d.context, options: d.options.map((o) => o.name) });
 
 export default function App() {
   const [form, setForm] = useState(EMPTY_FORM);
@@ -25,14 +33,17 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const auth = useAuth();
   const history = useHistory(auth.email);
-  const { screen, go } = useScreen();
+  const { screen, go, leave } = useScreen();
   /** Where to return after signing in. */
   const [returnTo, setReturnTo] = useState<Screen>('home');
+  /** News about an analysis that finished while another page was open. */
+  const [note, setNote] = useState<Note | null>(null);
+  const [loginNotice, setLoginNotice] = useState('');
 
   // Someone who is signed in has no use for the login page.
   useEffect(() => {
-    if (screen === 'login' && auth.email) go(returnTo, true);
-  }, [screen, auth.email, returnTo, go]);
+    if (screen === 'login' && auth.email) leave(returnTo);
+  }, [screen, auth.email, returnTo, leave]);
 
   // The admin page is only for the admin. (The backend refuses everyone else too.)
   useEffect(() => {
@@ -46,6 +57,9 @@ export default function App() {
 
   // An error belongs to the page where it happened.
   useEffect(() => setStatus((s) => (s?.isError ? null : s)), [screen]);
+  useEffect(() => {
+    if (screen !== 'login') setLoginNotice('');
+  }, [screen]);
 
   const fail = (message: string) => setStatus({ message, isError: true });
 
@@ -61,7 +75,7 @@ export default function App() {
   };
 
   const open = (decision: Decision) => {
-    setForm({ decision: decision.decision, context: decision.context, options: decision.options.map((o) => o.name) });
+    setForm(formFrom(decision));
     setStatus(null);
     show(decision);
   };
@@ -88,21 +102,46 @@ export default function App() {
     }
     if (!auth.email) return logIn();
     setBusy(true);
-    setStatus({ message: 'Weighing your options...', isError: false });
+    setStatus(null);
+    setNote(null);
+    // The person may have moved to another page while waiting, so don't pull them away from it.
+    const stillWaiting = () => screenFromHash(window.location.hash) === 'options';
     try {
       const decision = await analyzeDecision(form, Date.now());
-      setStatus(null);
-      show(decision);
+      if (stillWaiting()) show(decision);
+      else {
+        history.upsert(decision);
+        const view = { label: 'View it', run: () => { setNote(null); open(decision); } };
+        setNote({ message: 'Your analysis is ready and saved.', isError: false, action: view });
+      }
     } catch (error) {
-      // The sign-in may have run out since the page was opened.
-      if ((await auth.refresh().catch(() => auth.email)) === null) {
-        setStatus(null);
-        setCurrent(null);
-        logIn();
-      } else fail(error instanceof Error ? error.message : 'Something went wrong. Try again.');
+      const message = error instanceof Error ? error.message : 'Something went wrong. Try again.';
+      if (await hasExpired()) expired();
+      else if (stillWaiting()) fail(message);
+      else setNote({ message: `The analysis didn’t finish. ${message}`, isError: true });
     } finally {
       setBusy(false);
     }
+  };
+
+  /** The sign-in may have run out since the page was opened. */
+  const hasExpired = async () => (await auth.refresh().catch(() => auth.email)) === null;
+
+  const expired = () => {
+    setStatus(null);
+    setCurrent(null);
+    setLoginNotice(EXPIRED);
+    logIn();
+  };
+
+  const checkSession = async () => {
+    if (await hasExpired()) expired();
+  };
+
+  /** Goes from a result to its options, even if the form has since been cleared or reused. */
+  const editOptions = (decision: Decision) => {
+    if (form.decision.trim() !== decision.decision) setForm(formFrom(decision));
+    go('options');
   };
 
   const manual = () => {
@@ -152,8 +191,11 @@ export default function App() {
     setForm(EMPTY_FORM);
     setCurrent(null);
     setStatus(null);
+    setNote(null);
     go('home');
   };
+
+  const progress: Note | null = busy && screen !== 'options' ? WEIGHING : null;
 
   return (
     <>
@@ -161,19 +203,21 @@ export default function App() {
         email={auth.email} busy={busy} onLogin={logIn} onLogout={logOut}
         isAdmin={auth.isAdmin} onAdmin={() => go('admin')} />
       <main>
-        {screen === 'login' && <LoginPage onSubmit={auth.signIn} />}
-        {screen === 'admin' && auth.isAdmin && <AdminPage />}
+        <Notice note={auth.connecting ? CONNECTING : (progress ?? note)}
+          onDismiss={!auth.connecting && !progress ? () => setNote(null) : undefined} />
+        {screen === 'login' && <LoginPage notice={loginNotice} onSubmit={auth.signIn} />}
+        {screen === 'admin' && auth.isAdmin && <AdminPage onProblem={checkSession} />}
         {screen === 'home' && (
           <LandingPage question={form.decision} status={status} onQuestion={(decision) => setForm({ ...form, decision })}
             onContinue={next} />
         )}
         {screen === 'options' && (
-          <OptionsPage values={form} status={status} busy={busy} onChange={setForm} onAnalyze={analyze} onManual={manual}
+          <OptionsPage values={form} status={busy ? WEIGHING : status} busy={busy} onChange={setForm} onAnalyze={analyze} onManual={manual}
             onBack={() => go('home')} />
         )}
         {screen === 'results' && current && (
           <ResultsPage decision={current} tab={tab} warning={history.warning} onTab={setTab} onChange={keep}
-            onBack={() => go('options')} />
+            onBack={() => editOptions(current)} />
         )}
         {screen === 'saved' && (
           <SavedPage items={history.items} removed={history.removed} warning={history.warning}

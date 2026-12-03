@@ -1,6 +1,6 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { useAuth } from './useAuth';
+import { RETRY_MS, useAuth } from './useAuth';
 
 const reply = (body: unknown, status = 200) => new Response(status === 204 ? null : JSON.stringify(body), { status });
 const server = (...replies: Response[]) => {
@@ -13,6 +13,19 @@ const server = (...replies: Response[]) => {
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+it('keeps asking when the backend cannot answer at first', async () => {
+  vi.useFakeTimers();
+  server(reply({ detail: 'asleep' }, 503), reply({ email: 'a@example.test' }));
+  const { result } = renderHook(() => useAuth());
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(result.current.connecting).toBe(true);
+  expect(result.current.ready).toBe(false);
+  await act(() => vi.advanceTimersByTimeAsync(RETRY_MS[0]));
+  expect(result.current.email).toBe('a@example.test');
+  expect(result.current.connecting).toBe(false);
 });
 
 it('finds who is already signed in, and logs out', async () => {

@@ -8,7 +8,8 @@ const explain = (error: unknown): Status => ({
   isError: true,
 });
 
-export function AdminPage() {
+/** `onProblem` lets the app check whether the sign-in has run out. */
+export function AdminPage({ onProblem }: { onProblem: () => void }) {
   const [accounts, setAccounts] = useState<ListedAccount[] | null>(null);
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState(false);
@@ -16,6 +17,11 @@ export function AdminPage() {
   const load = useCallback(() => fetchAccounts().then(setAccounts).catch((error) => setStatus(explain(error))), []);
 
   useEffect(() => void load(), [load]);
+
+  // Only a new error should trigger the check.
+  useEffect(() => {
+    if (status?.isError) onProblem();
+  }, [status]);
 
   const remove = async ({ id, email }: ListedAccount) => {
     if (!window.confirm(`Delete the account ${email}? This can’t be undone.`)) return;

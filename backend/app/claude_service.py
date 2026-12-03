@@ -1,6 +1,7 @@
 """Asks Claude to analyze a decision and turns problems into readable messages."""
 
 import json
+import logging
 
 import anthropic
 from pydantic import ValidationError
@@ -19,10 +20,14 @@ class AnalysisError(Exception):
         self.status_code = status_code
 
 
+def key_location() -> str:
+    return "the hosting service's settings" if config.ONLINE_HOST else "backend/.env"
+
+
 def create_client() -> anthropic.Anthropic:
     api_key = config.get_api_key()
     if not api_key:
-        raise AnalysisError("No API key yet. Add ANTHROPIC_API_KEY to backend/.env.", 503)
+        raise AnalysisError(f"No API key yet. Add ANTHROPIC_API_KEY to {key_location()}.", 503)
     return anthropic.Anthropic(api_key=api_key)
 
 
@@ -39,13 +44,18 @@ def analyze(request: AnalyzeRequest, client: anthropic.Anthropic) -> AnalyzeResp
             messages=[{"role": "user", "content": json.dumps(request.model_dump())}],
         )
     except anthropic.AuthenticationError as error:
-        raise AnalysisError("Your API key was rejected. Check backend/.env.", 401) from error
+        # Not 401: that would look as if the person's sign-in had run out.
+        raise AnalysisError(f"The API key was rejected. Check it in {key_location()}.", 503) from error
     except anthropic.RateLimitError as error:
         raise AnalysisError("Rate limited. Wait a moment and try again.", 429) from error
     except anthropic.APIStatusError as error:
-        raise AnalysisError(f"Claude API error {error.status_code}: {error.message}") from error
+        # The details go to the server log, not to the person using the app.
+        logging.getLogger("uvicorn.error").error("Claude API error %s: %s", error.status_code, error.message)
+        raise AnalysisError("Claude couldn't do this right now. Try again in a moment.") from error
+    except anthropic.APITimeoutError as error:
+        raise AnalysisError("Claude took too long to answer. Try again.", 504) from error
     except anthropic.APIConnectionError as error:
-        raise AnalysisError("Couldn't reach Anthropic. Check your internet connection.") from error
+        raise AnalysisError("Couldn't reach Anthropic. Try again in a moment.") from error
 
     if response.stop_reason == "refusal":
         raise AnalysisError("Claude declined to analyze this one. Try rephrasing the decision.", 422)

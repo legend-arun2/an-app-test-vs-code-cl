@@ -1,7 +1,7 @@
 import { isDecision } from '../logic/validation';
 import type { Decision, FormValues } from '../types';
 
-export const OFFLINE ="Can't reach the backend. Check that it is running (see README.md).";
+export const OFFLINE = "Can't reach the server. It may be waking up, so try again in a minute.";
 
 /** Sends the decision to the Python backend, which asks Claude. */
 export async function analyzeDecision(form: FormValues, id: number): Promise<Decision> {

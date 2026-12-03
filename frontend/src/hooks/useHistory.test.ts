@@ -65,6 +65,24 @@ it('warns about damaged data and keeps a copy', () => {
   expect(localStorage.getItem(`${STORAGE_KEY}.damaged`)).toBe('{oops');
 });
 
+it('does not erase what another tab saved', () => {
+  const first = renderHook(() => useHistory());
+  const second = renderHook(() => useHistory());
+  act(() => first.result.current.upsert(make(1)));
+  wait();
+  act(() => second.result.current.upsert(make(2)));
+  wait();
+  expect(stored().map((d) => d.id)).toEqual([2, 1]);
+});
+
+it('shows what another tab saved', () => {
+  const { result } = renderHook(() => useHistory());
+  const newValue = JSON.stringify([make(7)]);
+  localStorage.setItem(STORAGE_KEY, newValue);
+  act(() => void window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_KEY, newValue })));
+  expect(result.current.items.map((d) => d.id)).toEqual([7]);
+});
+
 it('warns when saving fails', () => {
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
     throw new Error('full');

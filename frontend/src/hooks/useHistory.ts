@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { mergeSaved } from '../logic/merge';
 import { parseHistory } from '../logic/validation';
 import type { Decision } from '../types';
 
@@ -42,9 +43,14 @@ export function useHistory(owner: string | null = null) {
     const pending = unsaved.current;
     if (!pending) return;
     try {
-      window.localStorage.setItem(shownKey.current, JSON.stringify(pending));
+      // Another tab may have saved since we last looked, so don't simply write over it.
+      const stored = parseHistory(window.localStorage.getItem(shownKey.current)).items;
+      const untouched = JSON.stringify(stored) === JSON.stringify(lastWritten.current);
+      const next = untouched ? pending : mergeSaved(lastWritten.current, pending, stored, MAX_ITEMS);
+      window.localStorage.setItem(shownKey.current, JSON.stringify(next));
       unsaved.current = null;
-      lastWritten.current = pending;
+      lastWritten.current = next;
+      if (!untouched) setItems(next);
       setWarning('');
     } catch {
       setWarning("Couldn't save your latest changes. Browser storage may be full or blocked.");
@@ -70,6 +76,21 @@ export function useHistory(owner: string | null = null) {
     const timer = setTimeout(flush, SAVE_DELAY_MS);
     return () => clearTimeout(timer);
   }, [items, flush]);
+
+  // Show what other tabs save, keeping any change of ours that isn't written yet.
+  useEffect(() => {
+    const sync = (event: StorageEvent) => {
+      if (event.key !== shownKey.current) return;
+      const theirs = parseHistory(event.newValue).items;
+      const pending = unsaved.current;
+      const next = pending ? mergeSaved(lastWritten.current, pending, theirs, MAX_ITEMS) : theirs;
+      lastWritten.current = theirs;
+      if (pending) unsaved.current = next;
+      setItems(next);
+    };
+    window.addEventListener('storage', sync);
+    return () => window.removeEventListener('storage', sync);
+  }, []);
 
   // Don't lose the last edit if the page closes before the timer fires.
   useEffect(() => {

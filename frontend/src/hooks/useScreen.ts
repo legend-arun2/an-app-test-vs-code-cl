@@ -25,11 +25,19 @@ export function useScreen() {
   const go = useCallback((next: Screen, replace = false) => {
     if (screenFromHash(window.location.hash) !== next) {
       const url = next === 'home' ? window.location.pathname + window.location.search : `#/${next}`;
-      window.history[replace ? 'replaceState' : 'pushState'](null, '', url);
+      // Each page remembers which one it was opened from.
+      const state = replace ? window.history.state : { from: screenFromHash(window.location.hash) };
+      window.history[replace ? 'replaceState' : 'pushState'](state, '', url);
     }
     setScreen(next);
     window.scrollTo(0, 0);
   }, []);
 
-  return { screen, go };
+  /** Leaves a finished page for `to`: a real Back if it was opened from there, otherwise a redirect. */
+  const leave = useCallback((to: Screen) => {
+    if (window.history.state?.from === to) window.history.back();
+    else go(to, true);
+  }, [go]);
+
+  return { screen, go, leave };
 }
