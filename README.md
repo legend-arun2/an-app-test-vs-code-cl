@@ -46,6 +46,31 @@ Without an API key you can still use **Fill it in myself**.
 
 There is no email check, so whoever holds the account with that email is the admin.
 
+## Put it online
+
+The whole app can run as one website on [Render](https://render.com), with accounts kept in a [Neon](https://neon.com) Postgres database. GitHub Pages can't run it, because Pages has no Python backend.
+
+1. In Neon, create a project with **Postgres** only, then copy the connection string from **Connect**.
+2. Push this project to GitHub.
+3. In Render, choose **New**, then **Blueprint**, and pick the repository. Render reads `render.yaml`.
+4. Type these values when Render asks. Never write them in a file that goes to GitHub.
+
+| Name | Value |
+|---|---|
+| `DATABASE_URL` | The Neon connection string |
+| `ANTHROPIC_API_KEY` | Your API key |
+| `ADMIN_EMAIL` | The admin account's email |
+| `INVITED_EMAILS` | Other emails allowed to sign up, separated by commas |
+
+5. Open the `onrender.com` address and create the admin account straight away. To invite someone later, add their email to `INVITED_EMAILS` in Render's **Environment** settings.
+
+Good to know:
+
+- On the free plan the site sleeps when unused, so the first visit afterwards takes about a minute.
+- There is no email check: whoever signs up first with an invited address gets that account.
+- Removing an email from `INVITED_EMAILS` doesn't remove an existing account. Delete it on the **Admin** page.
+- Accounts made on your computer aren't copied online.
+
 ## Run the tests
 
 | What | Commands |
@@ -61,14 +86,17 @@ The tests simulate Claude, so they need no key and cost nothing.
 | Path | What it does |
 |---|---|
 | `backend/app/main.py` | The web server and its addresses |
-| `backend/app/config.py` | Model name and API key loading |
+| `backend/app/config.py` | Model name and settings such as the API key |
 | `backend/app/schemas.py` | Shape of requests and AI answers |
 | `backend/app/prompt.py` | Instructions given to Claude. Edit this to change how it answers |
 | `backend/app/claude_service.py` | Calls Claude, checks the answer, explains errors |
 | `backend/app/auth.py` | Sign up, log in, log out |
 | `backend/app/users.py` | Stores accounts and sign-in sessions |
+| `backend/app/database.py` | Connects to SQLite on your computer, or Postgres online |
 | `backend/app/security.py` | Password hashing and session tokens |
 | `backend/app/admin.py` | Lists and deletes accounts, for the admin only |
+| `backend/app/site.py` | Serves the built screen when the app is online |
+| `render.yaml` | How Render builds and runs the app |
 | `backend/tests/` | Backend tests |
 | `frontend/src/App.tsx` | The overall page and what the buttons do |
 | `frontend/src/types.ts` | What a decision contains |
@@ -89,5 +117,5 @@ Files ending in `.test.ts` test the file with the matching name.
 ## Good to know
 
 - **Your key** stays in `backend/.env`. Don't share that file.
-- **Local use only.** The backend accepts requests addressed to this computer. Anyone who can open it can create an account, so putting it online would first need limits on sign-up and usage, and https.
+- **Who can use it.** On your computer the backend accepts only requests addressed to this computer. Online, only invited emails can create an account, but there is no daily usage limit, so give your API key a low spend limit.
 - **Saved decisions** are stored in your browser (the latest 20 for each account, and for visitors). Decisions saved by `tiebreaker.html` don't appear here.

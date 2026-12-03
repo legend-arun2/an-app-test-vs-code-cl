@@ -47,18 +47,29 @@ def require_admin(request: Request) -> str:
     return email
 
 
+def may_sign_up(email: str) -> bool:
+    """Online, only invited people and the admin. On your computer, anyone unless a list is set."""
+    invited = config.get_invited_emails()
+    if not invited and not config.ONLINE_HOST:
+        return True
+    return email in invited or is_admin(email)
+
+
 def start_session(response: Response, user_id: int) -> None:
     token = security.new_token()
     now = time.time()
     seconds = config.SESSION_DAYS * 24 * 60 * 60
     users.create_session(user_id, security.hash_token(token), now, now + seconds)
     # Page scripts can't read this cookie, and other websites can't send it.
-    # Add secure=True if the app is ever served over https.
-    response.set_cookie(COOKIE, token, max_age=seconds, httponly=True, samesite="strict")
+    # Online the site uses https, so the cookie is never sent without it.
+    response.set_cookie(COOKIE, token, max_age=seconds, httponly=True, samesite="strict",
+                        secure=bool(config.ONLINE_HOST))
 
 
 @router.post("/signup", status_code=201)
 def sign_up(details: SignUp, response: Response) -> Account:
+    if not may_sign_up(details.email):
+        raise HTTPException(403, "This email isn't invited. Ask the owner of the app to add it.")
     user_id = users.create_user(details.email, security.hash_password(details.password))
     if user_id is None:
         raise HTTPException(409, "An account with this email already exists.")

@@ -1,42 +1,15 @@
-"""Accounts and sign-in sessions, kept in a small SQLite file."""
+"""Accounts and sign-in sessions."""
 
-import sqlite3
-from contextlib import contextmanager
-
-from . import config
-
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS users (
-    id INTEGER PRIMARY KEY,
-    email TEXT NOT NULL UNIQUE,
-    password TEXT NOT NULL
-);
-CREATE TABLE IF NOT EXISTS sessions (
-    token TEXT PRIMARY KEY,
-    user_id INTEGER NOT NULL REFERENCES users(id),
-    expires REAL NOT NULL
-);
-"""
-
-
-@contextmanager
-def connect():
-    """Open the database, save changes if nothing went wrong, and close it."""
-    db = sqlite3.connect(config.DB_FILE)
-    try:
-        db.executescript(SCHEMA)
-        with db:
-            yield db
-    finally:
-        db.close()
+from .database import DuplicateError, connect
 
 
 def create_user(email: str, password_hash: str) -> int | None:
     """Return the new account's id, or None if the email is taken."""
     try:
         with connect() as db:
-            return db.execute("INSERT INTO users (email, password) VALUES (?, ?)", (email, password_hash)).lastrowid
-    except sqlite3.IntegrityError:
+            query = "INSERT INTO users (email, password) VALUES (?, ?) RETURNING id"
+            return db.execute(query, (email, password_hash)).fetchone()[0]
+    except DuplicateError:
         return None
 
 

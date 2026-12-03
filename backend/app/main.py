@@ -8,7 +8,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import admin, auth, claude_service, config
+from . import admin, auth, claude_service, config, site
 from .schemas import AnalyzeRequest, AnalyzeResponse
 
 app = FastAPI(title="The Tiebreaker")
@@ -36,3 +36,7 @@ def health() -> dict:
 @app.post("/api/analyze", dependencies=[Depends(auth.require_user)])
 def analyze(request: AnalyzeRequest, client=Depends(claude_service.create_client)) -> AnalyzeResponse:
     return claude_service.analyze(request, client)
+
+
+# Last, so that it doesn't hide the addresses above.
+site.serve(app)

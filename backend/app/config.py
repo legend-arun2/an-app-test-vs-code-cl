@@ -1,4 +1,4 @@
-"""Settings for the backend. The API key is read from backend/.env."""
+"""Settings for the backend, read from backend/.env or from the hosting service's settings."""
 
 import os
 from pathlib import Path
@@ -16,8 +16,11 @@ EFFORT = "medium"
 DB_FILE = ENV_FILE.parent / "tiebreaker.db"
 SESSION_DAYS = 7
 
-# Only requests addressed to this computer are accepted.
-ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
+# Render sets this to the site's address. It is empty on your computer.
+ONLINE_HOST = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip()
+
+# Only requests addressed to this computer, or to the site's own address, are accepted.
+ALLOWED_HOSTS = ["localhost", "127.0.0.1", *([ONLINE_HOST] if ONLINE_HOST else [])]
 
 
 def get_api_key() -> str:
@@ -33,3 +36,16 @@ def get_admin_email() -> str:
     """The account with this email is the admin. Empty means there is no admin."""
     load_dotenv(ENV_FILE)
     return os.environ.get("ADMIN_EMAIL", "").strip().lower()
+
+
+def get_database_url() -> str:
+    """The address of a Postgres database. Empty means use the SQLite file."""
+    load_dotenv(ENV_FILE)
+    return os.environ.get("DATABASE_URL", "").strip()
+
+
+def get_invited_emails() -> set[str]:
+    """Emails allowed to create an account, separated by commas in INVITED_EMAILS."""
+    load_dotenv(ENV_FILE)
+    emails = os.environ.get("INVITED_EMAILS", "").split(",")
+    return {email.strip().lower() for email in emails if email.strip()}
